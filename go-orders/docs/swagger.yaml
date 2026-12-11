@@ -1,0 +1,284 @@
+basePath: /
+definitions:
+  handler.ErrorResponse:
+    properties:
+      code:
+        example: INVALID_STATUS_TRANSITION
+        type: string
+      error:
+        example: status transition is not allowed
+        type: string
+    type: object
+  handler.HealthResponse:
+    properties:
+      status:
+        example: ok
+        type: string
+    type: object
+  order.CreateOrderInput:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/order.Item'
+        type: array
+    type: object
+  order.Item:
+    properties:
+      name:
+        example: Keyboard
+        type: string
+      price:
+        example: 500000
+        type: integer
+      quantity:
+        example: 1
+        type: integer
+    type: object
+  order.Order:
+    properties:
+      created_at:
+        example: "2026-12-11T10:15:30Z"
+        type: string
+      id:
+        example: 1
+        type: integer
+      items:
+        items:
+          $ref: '#/definitions/order.Item'
+        type: array
+      status:
+        allOf:
+        - $ref: '#/definitions/order.Status'
+        enum:
+        - new
+        - processing
+        - completed
+        - cancelled
+        example: new
+      total_price:
+        example: 500000
+        type: integer
+    type: object
+  order.Status:
+    enum:
+    - new
+    - processing
+    - completed
+    - cancelled
+    type: string
+    x-enum-varnames:
+    - StatusNew
+    - StatusProcessing
+    - StatusCompleted
+    - StatusCancelled
+  order.StatusChange:
+    properties:
+      changed_at:
+        example: "2026-12-11T10:15:30Z"
+        type: string
+      status:
+        allOf:
+        - $ref: '#/definitions/order.Status'
+        enum:
+        - new
+        - processing
+        - completed
+        - cancelled
+        example: processing
+    type: object
+  order.UpdateStatusInput:
+    properties:
+      status:
+        allOf:
+        - $ref: '#/definitions/order.Status'
+        enum:
+        - new
+        - processing
+        - completed
+        - cancelled
+        example: processing
+    type: object
+info:
+  contact: {}
+  description: 'Backend service for managing orders: creation, status changes and
+    status history. Data is stored in memory.'
+  title: Order Service API
+  version: "1.0"
+paths:
+  /api/v1/orders:
+    get:
+      description: Returns all orders in creation order.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/order.Order'
+            type: array
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+      summary: List orders
+      tags:
+      - orders
+    post:
+      consumes:
+      - application/json
+      description: Validates the items, calculates total_price and creates an order
+        with the status "new".
+      parameters:
+      - description: Order items
+        in: body
+        name: order
+        required: true
+        schema:
+          $ref: '#/definitions/order.CreateOrderInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/order.Order'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+      summary: Create an order
+      tags:
+      - orders
+  /api/v1/orders/{id}:
+    get:
+      parameters:
+      - description: Order ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/order.Order'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+      summary: Get an order
+      tags:
+      - orders
+  /api/v1/orders/{id}/history:
+    get:
+      description: Returns status changes in chronological order, starting with the
+        initial "new" status.
+      parameters:
+      - description: Order ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/order.StatusChange'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+      summary: Get the status history
+      tags:
+      - orders
+  /api/v1/orders/{id}/status:
+    patch:
+      consumes:
+      - application/json
+      description: |-
+        Allowed transitions: new → processing, new → cancelled, processing → completed, processing → cancelled.
+        The statuses "completed" and "cancelled" are final.
+      parameters:
+      - description: Order ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: New status
+        in: body
+        name: status
+        required: true
+        schema:
+          $ref: '#/definitions/order.UpdateStatusInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/order.Order'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+      summary: Change the order status
+      tags:
+      - orders
+  /health:
+    get:
+      description: Returns 200 when the service is available.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/handler.HealthResponse'
+      summary: Health check
+      tags:
+      - system
+schemes:
+- http
+swagger: "2.0"
